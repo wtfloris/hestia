@@ -2561,3 +2561,61 @@ class TestParseEasylease:
         r = mock_response(data)
         results = HomeResults("easylease", r)
         assert len(results.homes) == 0
+
+
+def hefwonen_listing(**kw):
+    listing = {
+        "slug": "briggemandreef-71",
+        "status": {"label": "Beschikbaar", "code": "available"},
+        "address": {"street": "Briggemandreef", "house_number": "71", "house_number_extension": "",
+                    "location": "Rockanje"},
+        "handover": {"price": 1030},
+        "characteristic": {"living_area": 72},
+    }
+    listing.update(kw)
+    return listing
+
+
+class TestParseHefwonen:
+    def test_basic_parsing(self, mock_response):
+        results = HomeResults("hefwonen", mock_response([hefwonen_listing()]))
+        assert len(results.homes) == 1
+        assert results[0].agency == "hefwonen"
+        assert results[0].address == "Briggemandreef 71"
+        assert results[0].city == "Rockanje"
+        assert results[0].price == 1030
+        assert results[0].sqm == 72
+        assert results[0].url == "https://huuraanbod.hefwonen.nl/huuraanbod/briggemandreef-71"
+
+    def test_empty_feed(self, mock_response):
+        assert len(HomeResults("hefwonen", mock_response([])).homes) == 0
+
+    def test_filters_under_option(self, mock_response):
+        data = [
+            hefwonen_listing(status={"label": "Onder optie", "code": "unavailable"}),
+            hefwonen_listing(),
+        ]
+        assert len(HomeResults("hefwonen", mock_response(data)).homes) == 1
+
+    def test_house_number_extension_not_duplicated(self, mock_response):
+        address = {"street": "Oldegaarde", "house_number": "270D", "house_number_extension": "D",
+                   "location": "ROTTERDAM"}
+        results = HomeResults("hefwonen", mock_response([hefwonen_listing(address=address)]))
+        assert results[0].address == "Oldegaarde 270D"
+        assert results[0].city == "Rotterdam"
+
+    def test_missing_sqm(self, mock_response):
+        data = [hefwonen_listing(characteristic={"living_area": None})]
+        assert HomeResults("hefwonen", mock_response(data))[0].sqm == -1
+
+    def test_skips_missing_house_number(self, mock_response):
+        address = {"street": "Laan", "house_number": "", "location": "Rotterdam"}
+        assert len(HomeResults("hefwonen", mock_response([hefwonen_listing(address=address)])).homes) == 0
+
+    def test_bad_listing_does_not_drop_others(self, mock_response):
+        data = [hefwonen_listing(handover={"price": None}), hefwonen_listing()]
+        assert len(HomeResults("hefwonen", mock_response(data)).homes) == 1
+
+    def test_all_listings_bad_raises(self, mock_response):
+        with pytest.raises(ValueError, match="malformed"):
+            HomeResults("hefwonen", mock_response([hefwonen_listing(handover={"price": None})]))
