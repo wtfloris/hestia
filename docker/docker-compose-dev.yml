@@ -91,6 +91,12 @@ services:
     environment:
       - HESTIA_TARGET=grunoverhuur
 
+  hestia-scraper-hefwonen-dev:
+    <<: *scraper-dev-base
+    container_name: hestia-scraper-hefwonen-dev
+    environment:
+      - HESTIA_TARGET=hefwonen
+
   hestia-scraper-hexia-dewoningzoeker-dev:
     <<: *scraper-dev-base
     container_name: hestia-scraper-hexia-dewoningzoeker-dev
