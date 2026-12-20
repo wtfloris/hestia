@@ -48,6 +48,29 @@ class TestScrapeSite:
     @patch('scraper.broadcast', new_callable=AsyncMock)
     @patch('scraper.db')
     @patch('scraper.requests')
+    def test_logs_parsed_and_new_counts(self, mock_requests, mock_db, mock_broadcast):
+        from scraper import scrape_site
+        import asyncio
+
+        mock_requests.get.return_value = MagicMock(status_code=200)
+        mock_db.fetch_all.return_value = [{"address": "Kerkstraat 10", "city": "Amsterdam"}]
+        homes = [
+            Home(address="Kerkstraat 10", city="Amsterdam", url="http://test.com/1", agency="rebo", price=1500),
+            Home(address="Kerkstraat 12", city="Amsterdam", url="http://test.com/2", agency="rebo", price=1500),
+        ]
+        target = {
+            "id": 1, "agency": "rebo", "queryurl": "http://api.test.com",
+            "method": "GET", "headers": {}, "post_data": None
+        }
+
+        with patch('scraper.HomeResults', return_value=homes), patch('scraper.logger') as mock_logger:
+            asyncio.get_event_loop().run_until_complete(scrape_site(target))
+
+        mock_logger.info.assert_called_once_with("[rebo (1)] Parsed 2 homes, 1 new")
+
+    @patch('scraper.broadcast', new_callable=AsyncMock)
+    @patch('scraper.db')
+    @patch('scraper.requests')
     def test_non_200_raises_connection_error(self, mock_requests, mock_db, mock_broadcast):
         from scraper import scrape_site
 
