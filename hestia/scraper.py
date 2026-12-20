@@ -1,8 +1,6 @@
 import json
 import logging
-import hashlib
 import os
-import traceback
 import requests
 from time import sleep
 from asyncio import run
@@ -63,67 +61,6 @@ def _increment_scraper_metric(metric_name: str, outcome: str) -> int:
     return value
 
 
-def _build_error_fingerprint(component: str, target: dict, exc: BaseException) -> str:
-    raw = "|".join(
-        [
-            component,
-            str(target.get("id", -1)),
-            str(target.get("agency", "unknown")),
-            exc.__class__.__name__,
-            str(exc),
-        ]
-    )
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
-
-
-def _build_daily_error_digest() -> str:
-    rows = db.get_recent_error_rollups(hours=24, limit=20)
-    if not rows:
-        return ""
-
-    message = "\n\nError digest (past 24h):"
-    for row in rows:
-        message += (
-            f"\n- {row['total_count']}x {row['error_class']}"
-            f" [{row['agency']}:{row['target_id']}]"
-            f" ({row['component']})"
-        )
-        short_message = str(row["message"]).replace("\n", " ").strip()
-        if short_message:
-            message += f"\n  {short_message[:160]}"
-
-    return message
-
-
-def _build_zero_results_digest() -> str:
-    rows = db.get_enabled_targets_without_recent_homes(default_days=7)
-    if not rows:
-        return ""
-
-    message = "\n\nEnabled targets with 0 listings within their alert window:"
-    for row in rows:
-        message += f"\n- {row['agency']} ({row['id']}): 0 in past {row['threshold_days']} days"
-    return message
-
-
-async def _record_target_error(target: dict, exc: BaseException) -> None:
-    try:
-        db.upsert_error_rollup(
-            fingerprint=_build_error_fingerprint("scrape_site", target, exc),
-            component="scrape_site",
-            agency=str(target.get("agency", "unknown")),
-            target_id=int(target.get("id", 0)),
-            error_class=exc.__class__.__name__,
-            message=str(exc)[:400],
-            sample="".join(traceback.format_exception_only(type(exc), exc)).strip()[:1000],
-            context={"method": target.get("method"), "queryurl": target.get("queryurl")},
-        )
-    except BaseException as db_error:
-        fallback_error = f"Failed to persist error rollup for target {target.get('id')}: {repr(db_error)}"
-        logger.error(fallback_error)
-        await meta.BOT.send_message(text=fallback_error, chat_id=secrets.OWN_CHAT_ID)
-
-
 @lru_cache(1)
 def _get_agency_pretty_name() -> str:
     agency = db.fetch_one("SELECT agency, user_info FROM hestia.targets WHERE agency = %s", [HESTIA_TARGET,])
@@ -147,10 +84,6 @@ async def main() -> None:
             last_updated = db.get_donation_link_updated()
             if datetime.now() - last_updated >= timedelta(days=13):
                 message += "\n\nDonation link expiring soon, use /setdonate"
-
-            message += _build_daily_error_digest()
-            message += _build_zero_results_digest()
-            db.cleanup_error_rollups(retention_days=30)
 
             if message:
                 await meta.BOT.send_message(text=message[2:], chat_id=secrets.OWN_CHAT_ID)
@@ -193,7 +126,6 @@ async def main() -> None:
                 except BaseException as e:
                     error = f"[{target['agency']} ({target['id']})] {repr(e)}"
                     logger.error(error)
-                    await _record_target_error(target, e)
             scrape_duration = datetime.now() - scrape_start_ts
             logger.info(f"Scrape took {scrape_duration.total_seconds():.2f} seconds")
         else:
