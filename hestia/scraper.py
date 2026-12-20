@@ -1,12 +1,13 @@
 import json
 import logging
 import os
+import random
 import requests
-from time import sleep
+from time import monotonic, sleep
 from asyncio import run
 from collections import Counter
 from functools import lru_cache
-from telegram.error import Forbidden
+from telegram.error import Forbidden, NetworkError, RetryAfter
 from datetime import datetime, timedelta, timezone
 
 try:
@@ -47,6 +48,14 @@ HESTIA_TARGET = os.environ.get("HESTIA_TARGET", "")
 logger = logging.getLogger(HESTIA_TARGET or "maintenance")
 logger.setLevel(logging.INFO)
 
+# Telegram allows about 30 messages per second for the whole bot, so for all containers together
+TELEGRAM_SEND_INTERVAL_SECONDS = 1/25
+TELEGRAM_MAX_RATE_LIMIT_RETRIES = 5
+TELEGRAM_BAD_GATEWAY_RETRY_SECONDS = (2, 5)
+# A timed out message may still have arrived, so wait longer instead of retrying
+TELEGRAM_READ_TIMEOUT_SECONDS = 20
+_last_telegram_send = float("-inf")
+
 APNS_MAX_RETRIES = 3
 APNS_RETRY_BASE_SECONDS = 0.5
 APNS_INVALID_TOKEN_THRESHOLD = 1
@@ -65,6 +74,43 @@ def _increment_scraper_metric(metric_name: str, outcome: str) -> int:
 def _get_agency_pretty_name() -> str:
     agency = db.fetch_one("SELECT agency, user_info FROM hestia.targets WHERE agency = %s", [HESTIA_TARGET,])
     return agency.get("user_info", {}).get("agency", HESTIA_TARGET)
+
+
+async def _send_telegram_message(chat_id: str, message: str, **kwargs) -> None:
+    """Send a MarkdownV2 message, and retry if Telegram refused it temporarily."""
+    global _last_telegram_send
+    rate_limit_retries = 0
+    bad_gateway_retries = 0
+
+    while True:
+        # Only wait for what is left of the interval, as sending itself also takes time
+        sleep(max(0, _last_telegram_send + TELEGRAM_SEND_INTERVAL_SECONDS - monotonic()))
+        _last_telegram_send = monotonic()
+        try:
+            await meta.BOT.send_message(
+                text=message,
+                chat_id=chat_id,
+                parse_mode="MarkdownV2",
+                read_timeout=TELEGRAM_READ_TIMEOUT_SECONDS,
+                **kwargs,
+            )
+            return
+        except RetryAfter as e:
+            if rate_limit_retries == TELEGRAM_MAX_RATE_LIMIT_RETRIES:
+                raise
+            rate_limit_retries += 1
+            retry_after = e.retry_after.total_seconds() if isinstance(e.retry_after, timedelta) else e.retry_after
+            # The random part prevents that all containers continue at the same moment
+            delay = retry_after + random.uniform(1, 2)
+            logger.info(f"Telegram rate limit reached, retrying in {delay:.1f} seconds")
+        except NetworkError as e:
+            # Other network errors, such as timeouts, do not tell if the message has arrived
+            if "Bad Gateway" not in str(e) or bad_gateway_retries == len(TELEGRAM_BAD_GATEWAY_RETRY_SECONDS):
+                raise
+            delay = TELEGRAM_BAD_GATEWAY_RETRY_SECONDS[bad_gateway_retries]
+            bad_gateway_retries += 1
+            logger.info(f"Telegram returned a bad gateway, retrying in {delay} seconds")
+        sleep(delay)
 
 
 async def main() -> None:
@@ -102,10 +148,9 @@ async def main() -> None:
                 donation_link = db.get_donation_link()
                 logger.info(f"Broadcasting thanks message to {len(subs)} subscribers")
                 for sub in subs:
-                    sleep(1/29)  # avoid rate limit (broadcasting to max 30 users per second)
                     message = strings.get("weekly_reminder", int(sub["telegram_id"]), [donation_link])
                     try:
-                        await meta.BOT.send_message(text=message, chat_id=sub["telegram_id"], parse_mode="MarkdownV2", disable_web_page_preview=True)
+                        await _send_telegram_message(sub["telegram_id"], message, disable_web_page_preview=True)
                     except BaseException as e:
                         logger.warning(f"Exception while broadcasting thanks message to {sub['telegram_id']}: {repr(e)}")
                         continue
@@ -165,7 +210,7 @@ async def broadcast(homes: list[Home]) -> None:
 
                 if sub.get("telegram_enabled") and sub.get("telegram_id"):
                     try:
-                        await meta.BOT.send_message(text=message, chat_id=sub["telegram_id"], parse_mode="MarkdownV2")
+                        await _send_telegram_message(sub["telegram_id"], message)
                     except Forbidden as e:
                         # This means the user deleted their account or blocked the bot, so disable them
                         db.disable_user(sub["telegram_id"])
