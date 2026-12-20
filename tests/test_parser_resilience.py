@@ -84,8 +84,9 @@ def _ooms(street):
 
 
 def _entree(rent):
-    return {"objecttype": "Woning", "gebruik": "Wonen", "straat": "Kerkplein", "huisnummer": "5", "huisletter": "",
-            "plaats": "Amersfoort", "kalehuur": rent, "id": "e1"}
+    return {"node": {"unit": {"unitUsageType": "STANDARD", "slug": {"value": "Arnhem-Kerkplein-5-abc"},
+                              "location": {"addressLine1": "Kerkplein 5", "addressLine2": "Arnhem"},
+                              "basicRent": rent, "types": {"edges": []}, "dimensions": {"edges": []}}}}
 
 
 def _123wonen(price):
@@ -139,7 +140,8 @@ CASES = [
     ("vbo", lambda l: "<html>" + "".join(l) + "</html>", _vbo("€ 950,- p/m"), _vbo("€ 950 p/m")),
     ("atta", lambda l: "<html>" + "".join(l) + "</html>", _atta("€ 1.350"), _atta("Op aanvraag")),
     ("ooms", lambda l: {"objects": l}, _ooms("Laan"), _ooms(None)),
-    ("entree", lambda l: {"d": {"aanbod": l}}, _entree("985,50"), _entree(None)),
+    ("entree", lambda l: {"data": {"housingPublications": {"nodes": {"edges": l}}}},
+     _entree({"exact": 985.5}), _entree(None)),
     ("123wonen", lambda l: {"pointers": l}, _123wonen(1600), _123wonen("1250.00")),
     ("roofz", None, _roofz(75), _roofz("45.5")),
     ("woonstadrotterdam", lambda l: {"items": l}, _woonstad(True), _woonstad(False)),

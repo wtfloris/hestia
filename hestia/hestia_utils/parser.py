@@ -651,28 +651,34 @@ class HomeResults:
                         self.homes.append(home)
 
     def parse_entree(self, r: requests.models.Response):
-        results = json.loads(r.content)["d"]["aanbod"]
+        results = json.loads(r.content)["data"]["housingPublications"]["nodes"]["edges"]
         for res in results:
             with self._skip_bad_listing("entree"):
-                skip_prop = ["Garage", "Parkeerplaats"]
+                unit = res["node"]["unit"]
+                # Complexes and clusters are projects, not single homes
+                if unit["unitUsageType"] != "STANDARD":
+                    continue
+                types = [t["node"]["name"] for t in unit["types"]["edges"]]
+                if "Garage" in types or "Parkeerplaats" in types:
+                    continue
+
                 home = Home(agency="entree")
-                if res["objecttype"] not in skip_prop and res["gebruik"] != "Cluster":
-                    if res["huisletter"]:
-                        home.address = f"{res['straat']} {res['huisnummer']}{res['huisletter']}"
-                    else:
-                        home.address = f"{res['straat']} {res['huisnummer']}"
-                    home.city = res["plaats"]
-                    home.price = int(float(res["kalehuur"].replace(',', '.')))
-                    home.url = f"https://entree.nu/detail/{res['id']}"
-                    try:
-                        sqm = res.get("totaleoppervlakte")
-                        if sqm not in (None, "", 0, "0", "0,0", "0,00", "0.0", "0.00"):
-                            sqm_i = int(float(str(sqm).replace(",", ".")))
-                            if 0 < sqm_i < 2000:
-                                home.sqm = sqm_i
-                    except (TypeError, ValueError):
-                        pass
-                    self.homes.append(home)
+                # Some additions come with a stray space, like "Straat 103 -1"
+                address = " ".join(unit["location"]["addressLine1"].split())
+                home.address = re.sub(r"(\d) -(\w)", r"\1-\2", address)
+                if not re.search(r"\d", home.address):
+                    continue
+                home.city = unit["location"]["addressLine2"]
+                home.price = int(unit["basicRent"]["exact"])
+                home.url = f"https://www.entree.nu/nl-NL/aanbod/advertentie/{unit['slug']['value']}"
+
+                # Surfaces are in mm2, and 0 when unknown
+                for dimension in (unit.get("dimensions") or {}).get("edges") or []:
+                    if dimension["node"]["area"] == "TOTAL":
+                        sqm = round((dimension["node"]["surfaceArea"] or 0) / 1_000_000)
+                        if 0 < sqm < 2000:
+                            home.sqm = sqm
+                self.homes.append(home)
 
     """
     Woonzeker Rentals has a really weird structure. They load all the data
