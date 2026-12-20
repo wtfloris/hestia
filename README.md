@@ -63,3 +63,4 @@ I'll take your parser and run it in the dev environment for a few days to see ho
 * [PimMeulensteen](https://github.com/PimMeulensteen) - Woonmatchwaterland parser
 * [fernandez-a](https://github.com/fernandez-a) - 123Wonen and Entree parser
 * [z-defnemetin](https://github.com/z-defnemetin) - Easylease parser
+* [marcojacobsNL](https://github.com/marcojacobsNL) - Hef Wonen parser
