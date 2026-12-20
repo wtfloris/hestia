@@ -27,7 +27,7 @@ bash misc/migrate.sh
 
 ## What happens on production
 
-- The database is backed up to `~/.hestia-migrate` before each migration. The last 5 backups are kept.
+- The database is backed up to `~/.hestia-migrate` once per deploy, before the first new migration. The contents of `hestia.preview_cache` are left out. The last 5 backups are kept.
 - The admin gets a Telegram message for each migration that was applied or failed.
 - A failed migration is rolled back completely and stops the deploy, so the old containers keep running. Fix the file on `master` to try again.
 - Applied files are recorded in `hestia.migrations`.

@@ -36,12 +36,18 @@ fail() {
 files=$(git ls-tree --name-only HEAD misc/sql/ | grep -E '\.sql(\.enc)?$' | LC_ALL=C sort)
 [[ -n "$files" ]] || exit 0
 
+# A second deploy waits here until the first one has finished its migrations
+mkdir -p -m 700 "$BACKUP_DIR"
+exec 9>"$BACKUP_DIR/lock"
+flock 9
+
 output=$(query "CREATE TABLE IF NOT EXISTS hestia.migrations (
     name varchar PRIMARY KEY,
     applied_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
 )") || fail setup "$output"
 applied=$(query "SELECT name FROM hestia.migrations") || fail setup "$applied"
 
+backup=""
 while IFS= read -r path; do
     file=$(basename "$path")
     name=${file%.enc}
@@ -58,11 +64,14 @@ while IFS= read -r path; do
         fail "$file" "Remove BEGIN/COMMIT/ROLLBACK: every file already runs in its own transaction"
     fi
 
-    mkdir -p -m 700 "$BACKUP_DIR"
-    backup="$BACKUP_DIR/$(date -u +%Y%m%d_%H%M%S)_before_$name.dump"
-    (umask 077; docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc hestia >"$backup") \
-        || { rm -f "$backup"; fail "$file" "Could not back up the database first"; }
-    ls -1t "$BACKUP_DIR"/*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
+    # One backup per deploy. The preview cache is by far the largest table and fills itself again.
+    if [[ -z "$backup" ]]; then
+        backup="$BACKUP_DIR/$(date -u +%Y%m%d_%H%M%S)_before_$name.dump"
+        (umask 077; docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc \
+            --exclude-table-data=hestia.preview_cache hestia >"$backup") \
+            || { rm -f "$backup"; fail "$file" "Could not back up the database first"; }
+        ls -1t "$BACKUP_DIR"/*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
+    fi
 
     # psql -c runs everything in one transaction and does not interpret backslash commands.
     # Recording the name first makes a second run of the same file fail before it does anything.
