@@ -419,6 +419,12 @@ services:
     environment:
       - HESTIA_TARGET=woonstadrotterdam
 
+  hestia-scraper-wooove:
+    <<: *scraper-base
+    container_name: hestia-scraper-wooove
+    environment:
+      - HESTIA_TARGET=wooove
+
   hestia-scraper-yourhouse:
     <<: *scraper-base
     container_name: hestia-scraper-yourhouse

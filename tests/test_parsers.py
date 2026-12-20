@@ -1432,6 +1432,20 @@ class TestParseWooove:
         assert results[0].price == 1625
         assert results[0].url == "https://hurenbijwooove.nl/Rotterdam/K.P.%20van%20der%20Mandelelaan-130-1105/35252304/tehuur.html"
 
+    @pytest.mark.parametrize("surface, sqm", [("<div>Woonoppervlak: 49 m²</div>", 49), ("<div>Woonoppervlak: 0 m²</div>", -1), ("", -1)])
+    def test_sqm(self, mock_response, surface, sqm):
+        html = f"""
+        <div class="woningList">
+            <a href="/Amsterdam/Hullenbergweg-22B81/35101555/tehuur.html">
+                <h2 class="adresregel"><span class="straat"> Hullenbergweg 22B81</span><span class="plaats">Amsterdam</span></h2>
+                <div class="extrainfo"><div>Kamers: 2</div>{surface}
+                    <div class="prijs"><div>Huurprijs: € 1.307,- p/m</div></div></div>
+            </a>
+        </div>
+        """
+        results = HomeResults("wooove", mock_response(html))
+        assert (results[0].price, results[0].sqm) == (1307, sqm)
+
     def test_filters_unavailable_status(self, mock_response):
         html = """
         <div class="woningList clearer row">
