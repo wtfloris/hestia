@@ -290,6 +290,11 @@ async def broadcast(homes: list[Home]) -> None:
                         )
 
 
+def _log_parsed_homes(target: dict, homes: list[Home], new_homes: list[Home]) -> None:
+    # A successful response with 0 homes is the only sign of some site changes, so always log the count
+    logger.info(f"[{target['agency']} ({target['id']})] Parsed {len(homes)} homes, {len(new_homes)} new")
+
+
 async def scrape_site(target: dict) -> None:
     if target["agency"] == "ikwilhuren":
         if not HAS_IKWILHUREN_SCRAPER:
@@ -300,9 +305,11 @@ async def scrape_site(target: dict) -> None:
             Home(home["address"], home["city"])
             for home in db.fetch_all("SELECT address, city FROM hestia.homes WHERE date_added > now() - interval '180 day'")
         ]
-        for home in scrape_ikwilhuren(target):
+        homes = scrape_ikwilhuren(target)
+        for home in homes:
             if home not in prev_homes:
                 new_homes.append(home)
+        _log_parsed_homes(target, homes, new_homes)
         for home in new_homes:
             db.add_home(home.url, home.address, home.city, home.price, home.agency, datetime.now(timezone.utc).replace(tzinfo=None).isoformat(), home.sqm)
         await broadcast(new_homes)
@@ -316,9 +323,11 @@ async def scrape_site(target: dict) -> None:
             Home(home["address"], home["city"])
             for home in db.fetch_all("SELECT address, city FROM hestia.homes WHERE date_added > now() - interval '180 day'")
         ]
-        for home in scrape_pararius(target):
+        homes = scrape_pararius(target)
+        for home in homes:
             if home not in prev_homes:
                 new_homes.append(home)
+        _log_parsed_homes(target, homes, new_homes)
         for home in new_homes:
             db.add_home(home.url, home.address, home.city, home.price, home.agency, datetime.now(timezone.utc).replace(tzinfo=None).isoformat(), home.sqm)
         await broadcast(new_homes)
@@ -332,9 +341,11 @@ async def scrape_site(target: dict) -> None:
             Home(home["address"], home["city"])
             for home in db.fetch_all("SELECT address, city FROM hestia.homes WHERE date_added > now() - interval '180 day'")
         ]
-        for home in scrape_funda(target):
+        homes = scrape_funda(target)
+        for home in homes:
             if home not in prev_homes:
                 new_homes.append(home)
+        _log_parsed_homes(target, homes, new_homes)
         for home in new_homes:
             db.add_home(home.url, home.address, home.city, home.price, home.agency, datetime.now(timezone.utc).replace(tzinfo=None).isoformat(), home.sqm)
         await broadcast(new_homes)
@@ -348,9 +359,11 @@ async def scrape_site(target: dict) -> None:
             Home(home["address"], home["city"])
             for home in db.fetch_all("SELECT address, city FROM hestia.homes WHERE date_added > now() - interval '180 day'")
         ]
-        for home in scrape_athome(target):
+        homes = scrape_athome(target)
+        for home in homes:
             if home not in prev_homes:
                 new_homes.append(home)
+        _log_parsed_homes(target, homes, new_homes)
         for home in new_homes:
             db.add_home(home.url, home.address, home.city, home.price, home.agency, datetime.now(timezone.utc).replace(tzinfo=None).isoformat(), home.sqm)
         await broadcast(new_homes)
@@ -375,9 +388,11 @@ async def scrape_site(target: dict) -> None:
             # Check retrieved homes against previously scraped homes (of the last 6 months)
             for home in db.fetch_all("SELECT address, city FROM hestia.homes WHERE date_added > now() - interval '180 day'"):
                 prev_homes.append(Home(home["address"], home["city"]))
-            for home in HomeResults(target["agency"], r):
+            homes = list(HomeResults(target["agency"], r))
+            for home in homes:
                 if home not in prev_homes:
                     new_homes.append(home)
+            _log_parsed_homes(target, homes, new_homes)
 
             # Write new homes to database
             for home in new_homes:
