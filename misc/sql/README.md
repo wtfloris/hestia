@@ -1,14 +1,15 @@
-# SQL migrations
+# SQL migrations for targets
 
 New files in this directory run automatically on production when they are merged to `master`: the deploy runs `build.sh`, which calls `misc/migrate.sh` before it starts the new containers. Merging is the approval, there is no further confirmation.
+
+Migrations can only change data in `hestia.targets`. They run as the database user `hestia_migrations`, which has no rights on other tables, so the database refuses anything else and the deploy stops. This also covers encrypted files, which CI can't check. Other changes, such as new tables or columns, are done by hand on production before the code that needs them is merged.
 
 ## Adding a migration
 
 - Name: `YYYYMMDD_HHMM_description.sql`, lowercase. Files run in order of name.
 - No `BEGIN`, `COMMIT` or `ROLLBACK`: each file runs in its own transaction.
-- The SQL runs just before the new code starts, so for a moment the old code runs on the changed database. Don't drop or rename something that the old code still uses in the same PR.
+- The SQL runs just before the new code starts, so for a moment the old code uses the changed target.
 - Never edit or rename a file after it was merged. It would not run again, or run twice. Add a new file instead.
-- Schema changes also go in `misc/hestia.ddl`, including grants for new tables.
 - This repository is public. Anything that should not be, such as most target rows, must be encrypted:
 
 ```sh
