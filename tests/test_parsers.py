@@ -881,84 +881,66 @@ class TestParseOoms:
 
 
 class TestParseEntree:
+    @staticmethod
+    def _listing(address="Kerkplein 5", usage="STANDARD", unit_type="Eengezinswoning", total=105040000):
+        return {"node": {"id": "1", "unit": {
+            "slug": {"value": "Arnhem-Kerkplein-5-abc=="},
+            "unitUsageType": usage,
+            "basicRent": {"exact": 959.71},
+            "location": {"addressLine1": address, "addressLine2": "Arnhem"},
+            "types": {"edges": [{"node": {"name": unit_type}}] if unit_type else []},
+            "dimensions": {"edges": [
+                {"node": {"area": "LIVING_ROOM", "surfaceArea": 31610000}},
+                {"node": {"area": "TOTAL", "surfaceArea": total}},
+            ]},
+        }}}
+
+    @staticmethod
+    def _parse(mock_response, *listings):
+        data = {"data": {"housingPublications": {"nodes": {"edges": list(listings)}}}}
+        return HomeResults("entree", mock_response(data))
+
     def test_basic_parsing(self, mock_response):
-        data = {"d": {"aanbod": [
-            {
-                "objecttype": "Woning",
-                "gebruik": "Wonen",
-                "straat": "Kerkplein",
-                "huisnummer": "5",
-                "huisletter": "",
-                "plaats": "Amersfoort",
-                "kalehuur": "985,50",
-                "totaleoppervlakte": "59,22",
-                "id": "ent123"
-            }
-        ]}}
-        r = mock_response(data)
-        results = HomeResults("entree", r)
+        results = self._parse(mock_response, self._listing())
         assert len(results.homes) == 1
         assert results[0].address == "Kerkplein 5"
-        assert results[0].city == "Amersfoort"
-        assert results[0].price == 985
-        assert results[0].sqm == 59
-        assert "entree.nu/detail/ent123" in results[0].url
+        assert results[0].city == "Arnhem"
+        assert results[0].price == 959
+        assert results[0].sqm == 105
+        assert results[0].url == "https://www.entree.nu/nl-NL/aanbod/advertentie/Arnhem-Kerkplein-5-abc=="
 
-    def test_with_huisletter(self, mock_response):
-        data = {"d": {"aanbod": [
-            {
-                "objecttype": "Woning",
-                "gebruik": "Wonen",
-                "straat": "Kerkplein",
-                "huisnummer": "5",
-                "huisletter": "B",
-                "plaats": "Amersfoort",
-                "kalehuur": "900",
-                "id": "ent456"
-            }
-        ]}}
-        r = mock_response(data)
-        results = HomeResults("entree", r)
-        assert results[0].address == "Kerkplein 5B"
+    def test_unknown_surface(self, mock_response):
+        results = self._parse(mock_response, self._listing(total=0))
+        assert results[0].sqm == -1
 
-    def test_filters_garage(self, mock_response):
-        data = {"d": {"aanbod": [
-            {
-                "objecttype": "Garage",
-                "gebruik": "Wonen",
-                "straat": "Straat", "huisnummer": "1", "huisletter": "",
-                "plaats": "X", "kalehuur": "100", "id": "1"
-            }
-        ]}}
-        r = mock_response(data)
-        results = HomeResults("entree", r)
+    def test_missing_dimensions(self, mock_response):
+        listing = self._listing()
+        listing["node"]["unit"]["dimensions"] = None
+        results = self._parse(mock_response, listing)
+        assert len(results.homes) == 1
+        assert results[0].sqm == -1
+
+    def test_address_addition(self, mock_response):
+        results = self._parse(mock_response, self._listing("Kerkplein 5B"), self._listing("Veerpolderstraat 103 -1"))
+        assert [h.address for h in results.homes] == ["Kerkplein 5B", "Veerpolderstraat 103-1"]
+
+    @pytest.mark.parametrize("unit_type", ["Garage", "Parkeerplaats"])
+    def test_filters_parking(self, mock_response, unit_type):
+        results = self._parse(mock_response, self._listing(unit_type=unit_type))
         assert len(results.homes) == 0
 
-    def test_filters_parkeerplaats(self, mock_response):
-        data = {"d": {"aanbod": [
-            {
-                "objecttype": "Parkeerplaats",
-                "gebruik": "Wonen",
-                "straat": "Straat", "huisnummer": "1", "huisletter": "",
-                "plaats": "X", "kalehuur": "50", "id": "2"
-            }
-        ]}}
-        r = mock_response(data)
-        results = HomeResults("entree", r)
+    @pytest.mark.parametrize("usage", ["COMPLEX", "CLUSTER"])
+    def test_filters_projects(self, mock_response, usage):
+        results = self._parse(mock_response, self._listing(usage=usage))
         assert len(results.homes) == 0
 
-    def test_filters_cluster(self, mock_response):
-        data = {"d": {"aanbod": [
-            {
-                "objecttype": "Woning",
-                "gebruik": "Cluster",
-                "straat": "Straat", "huisnummer": "1", "huisletter": "",
-                "plaats": "X", "kalehuur": "800", "id": "3"
-            }
-        ]}}
-        r = mock_response(data)
-        results = HomeResults("entree", r)
+    def test_filters_address_without_house_number(self, mock_response):
+        results = self._parse(mock_response, self._listing("Oude Bongerd  "))
         assert len(results.homes) == 0
+
+    def test_error_response_raises(self, mock_response):
+        with pytest.raises(TypeError):
+            HomeResults("entree", mock_response({"errors": [{"message": "x"}], "data": {"housingPublications": None}}))
 
 
 class TestParse123wonen:
