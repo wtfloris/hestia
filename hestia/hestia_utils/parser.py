@@ -176,6 +176,8 @@ class HomeResults:
             self.parse_househunting(raw)
         elif source == "woonstadrotterdam":
             self.parse_woonstadrotterdam(raw)
+        elif source == "hefwonen":
+            self.parse_hefwonen(raw)
         else:
             raise ValueError(f"Unknown source: {source}")
 
@@ -2110,4 +2112,34 @@ class HomeResults:
                 home.city = city
                 home.url = parse.urljoin("https://househunting.nl", str(link["href"]).split("?")[0])
                 home.price = price
+                self.homes.append(home)
+
+    def parse_hefwonen(self, r: requests.models.Response):
+        results = json.loads(r.content)
+
+        for res in results:
+            with self._skip_bad_listing("hefwonen"):
+                # Homes under option stay in the feed, the site itself only shows "available"
+                if res["status"]["code"] != "available":
+                    continue
+
+                address = res["address"]
+                street = (address["street"] or "").strip()
+                # house_number already contains the extension ("270D")
+                number = (address["house_number"] or "").strip()
+                city = (address["location"] or "").strip()
+                if not street or not number or not city:
+                    continue
+
+                home = Home(agency="hefwonen")
+                home.address = f"{street} {number}"
+                # Some listings have the city in caps ("ROTTERDAM")
+                home.city = city.title() if city.isupper() else city
+                home.url = f"https://huuraanbod.hefwonen.nl/huuraanbod/{res['slug']}"
+                home.price = int(res["handover"]["price"])
+
+                sqm = res["characteristic"]["living_area"]
+                if isinstance(sqm, (int, float)) and 0 < sqm < 2000:
+                    home.sqm = int(sqm)
+
                 self.homes.append(home)
