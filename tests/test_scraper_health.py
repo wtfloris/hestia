@@ -25,8 +25,8 @@ def error(agency, code=403):
     return "[ERROR]", f"[{agency} (7)] ConnectionError('Got a non-OK status code: {code}')"
 
 
-def parsed(agency, count):
-    return "[INFO]", f"[{agency} (7)] Parsed {count} homes, 0 new"
+def parsed(agency, count, new=0):
+    return "[INFO]", f"[{agency} (7)] Parsed {count} homes, {new} new"
 
 
 def issues(lines, config=None):
@@ -50,10 +50,38 @@ def test_partial_failure_is_ignored():
     assert issues(log("a", 48, lambda i: parsed("a", 5) if i % 100 == 99 else error("a"))) == {}
 
 
-def test_empty_only_when_it_had_homes_before():
+def test_empty():
     now_empty = log("a", 72, lambda i: parsed("a", 5), start=24) + log("a", 24, lambda i: parsed("a", 0))
-    assert issues(now_empty)["a"]["problem"] == "empty"
-    assert issues(log("a", 72, lambda i: parsed("a", 0))) == {}
+    issue = issues(now_empty)["a"]
+    assert (issue["problem"], issue["had_homes_before"]) == ("empty", True)
+    issue = issues(log("a", 72, lambda i: parsed("a", 0)))["a"]
+    assert (issue["problem"], issue["had_homes_before"]) == ("empty", False)
+
+
+def test_one_home_is_not_empty():
+    assert issues(log("a", 24, lambda i: parsed("a", 1 if i == 50 else 0))) == {}
+
+
+def test_empty_needs_enough_logged_counts():
+    assert issues(log("a", 24, lambda i: parsed("a", 0) if i > 140 else None)) == {}
+
+
+def test_stale_without_new_homes():
+    lines = log("a", 240, lambda i: parsed("a", 5, new=1 if i == 0 else 0))
+    issue = issues(lines)["a"]
+    assert (issue["problem"], issue["homes_last_run"]) == ("stale", 5)
+    assert issue["last_new_home"] == "2026-06-10 12:10:00"
+    assert issues(lines, {"a": {"max_days_without_new": 31}}) == {}
+
+
+def test_not_stale_with_recent_or_too_little_history():
+    assert issues(log("a", 240, lambda i: parsed("a", 5, new=1 if i == 1000 else 0))) == {}
+    assert issues(log("a", 120, lambda i: parsed("a", 5))) == {}
+
+
+def test_stale_ignores_time_without_runs():
+    lines = log("a", 480, lambda i: parsed("a", 5, new=1), start=470) + log("a", 24, lambda i: parsed("a", 5))
+    assert issues(lines) == {}
 
 
 def test_best_effort_only_needs_an_occasional_success():

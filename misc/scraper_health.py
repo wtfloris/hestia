@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Find scrapers that are completely broken, from hestia.log. Prints JSON; exits 1 if there are any.
+"""Find scrapers that are or may be broken, from hestia.log. Prints JSON; exits 1 if there are any.
 
+Broken: "down" (every run in 24h failed), "stopped" (no runs) and "no_success" (best_effort only, see below).
+Maybe broken, or just a quiet site: "empty" (0 homes in every run in 24h) and "stale" (no new homes for days).
 A scraper that still works some of the time is not reported.
 
 Only scraper run results are reported, never other log lines (those can contain user details).
 
 Optional config, per agency:
-    {"example": {"mode": "best_effort", "max_days_without_success": 3}}
+    {"example": {"mode": "best_effort", "max_days_without_success": 3}, "other": {"max_days_without_new": 31}}
 A best_effort agency may fail as often as it likes, as long as something gets through now and then.
+max_days_without_new is for sites that rarely have new homes.
 """
 import argparse
 import gzip
@@ -25,6 +28,7 @@ PARSED = re.compile(r"^Parsed (\d+) homes, (\d+) new")
 STATUS = re.compile(r"status code.*?: (\d{3})")
 
 MIN_RUNS = 12           # too few runs to judge (about an hour)
+DAYS_WITHOUT_NEW = 7
 STOPPED_AFTER = timedelta(hours=2)
 LOG_STALE_AFTER = timedelta(minutes=30)
 
@@ -35,6 +39,7 @@ class Run:
     errors: list[str] = field(default_factory=list)
     targets: set[int] = field(default_factory=set)
     parsed: int | None = None   # None: not logged (older versions, or the run failed)
+    new: int = 0
     skipped: bool = False
 
     @property
@@ -78,6 +83,7 @@ def read_runs(lines) -> tuple[dict[str, list[Run]], dict[str, datetime], datetim
         parsed = PARSED.match(target.group(3))
         if parsed:
             run.parsed = (run.parsed or 0) + int(parsed.group(1))
+            run.new += int(parsed.group(2))
         elif level == "ERROR":
             run.errors.append(error_kind(target.group(3)))
             run.targets.add(int(target.group(2)))
@@ -94,6 +100,10 @@ def check_agency(runs: list[Run], config: dict, now: datetime, disabled_at: date
     failed = [run for run in recent if run.errors]
     last_success = next((run.time for run in reversed(runs) if run.success), None)
     since_success = [run for run in runs if last_success is None or run.time > last_success]
+    counted = [run for run in runs if run.parsed is not None]
+    last_new = next((run.time for run in reversed(counted) if run.new), None)
+    # Days with runs, so time during which the target was disabled does not count
+    days_without_new = len({run.time.date() for run in counted if last_new is None or run.time > last_new})
     problem = None
 
     if now - last_run > STOPPED_AFTER:
@@ -105,11 +115,12 @@ def check_agency(runs: list[Run], config: dict, now: datetime, disabled_at: date
             problem = "no_success"
     elif len(recent) >= MIN_RUNS:
         counts = [run.parsed for run in recent if run.parsed is not None]
-        earlier = [run.parsed for run in runs if run.parsed is not None and run.time <= day_ago]
         if len(failed) == len(recent):
             problem = "down"
-        elif counts and not any(counts) and any(earlier):
+        elif len(counts) >= MIN_RUNS and not any(counts):
             problem = "empty"
+        elif counts and days_without_new > config.get("max_days_without_new", DAYS_WITHOUT_NEW):
+            problem = "stale"
     if not problem:
         return None
 
@@ -123,6 +134,10 @@ def check_agency(runs: list[Run], config: dict, now: datetime, disabled_at: date
         "last_run": last_run.isoformat(sep=" "),
         "last_success": last_success.isoformat(sep=" ") if last_success else None,
         "failing_since": since_success[0].time.isoformat(sep=" ") if since_success else None,
+        "homes_last_run": counted[-1].parsed if counted else None,
+        "had_homes_before": any(run.parsed for run in counted),
+        "last_new_home": last_new.isoformat(sep=" ") if last_new else None,
+        "days_without_new": days_without_new,
     }
 
 
