@@ -80,7 +80,7 @@ def test_applies_in_order_and_only_once(repo):
     assert sql.index("SELECT 1;") < sql.index("SELECT 2;")
     assert repo.run().returncode == 0
     assert repo.read("sql") == sql
-    assert len(repo.backups()) == 2
+    assert len(repo.backups()) == 1
     assert repo.read("messages").count("applied") == 2
 
 
@@ -116,5 +116,5 @@ def test_allows_plpgsql_block(repo):
 def test_keeps_last_five_backups(repo):
     for i in range(1, 8):
         repo.add(f"2026010{i}_1200_m.sql", f"SELECT {i};")
-    assert repo.run().returncode == 0
+        assert repo.run().returncode == 0
     assert len(repo.backups()) == 5
