@@ -222,3 +222,16 @@ CREATE TABLE hestia.error_rollups (
   CONSTRAINT error_rollups_pkey PRIMARY KEY (day, fingerprint)
 );
 CREATE INDEX error_rollups_last_seen_idx ON hestia.error_rollups USING btree (last_seen);
+
+
+-- hestia.migrations definition, created by misc/migrate.sh
+
+-- Drop table
+
+-- DROP TABLE hestia.migrations;
+
+CREATE TABLE hestia.migrations (
+  name varchar NOT NULL,
+  applied_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  CONSTRAINT migrations_pkey PRIMARY KEY (name)
+);

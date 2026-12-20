@@ -9,6 +9,7 @@ tests/test_ikwilhuren_scraper.py
 tests/test_pararius_scraper.py
 requirements-private.txt
 sync-secret-parsers.sh
+misc/sql/*.secret.sql
 # Hestia specific files
 error.log
 hestia.log

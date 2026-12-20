@@ -26,8 +26,17 @@ docker build --build-arg=APP_VERSION="$APP_VERSION" --tag wtfloris/hestia-bot:$T
 docker build --build-arg=APP_VERSION="$APP_VERSION" --tag wtfloris/hestia-scraper:$TAG -f docker/Dockerfile.scraper .
 docker build --build-arg=APP_VERSION="$APP_VERSION" --build-arg=APP_VERSION_DATE="$(git show -s --format=%cs HEAD)" --tag wtfloris/hestia-web:$TAG -f web/Dockerfile web/
 
-if [[ $1 == -y ]] || [[ $2 == -y ]]; then
+run_containers() {
+        if [[ $TAG != dev ]]; then
+                # New SQL runs before the new code starts. If it fails, the old containers keep running.
+                docker compose $DOCKER_COMPOSE_ARGS up -d --wait hestia-database
+                bash misc/migrate.sh
+        fi
         docker compose $DOCKER_COMPOSE_ARGS up -d
+}
+
+if [[ $1 == -y ]] || [[ $2 == -y ]]; then
+        run_containers
         exit
 fi
 
@@ -35,5 +44,5 @@ read -p "Run the containers? [y/N]" -n 1 -r
 echo
 if [[ $REPLY =~ ^[Yy]$ ]]
 then
-        docker compose $DOCKER_COMPOSE_ARGS up -d
+        run_containers
 fi
