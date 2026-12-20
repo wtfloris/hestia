@@ -5,7 +5,9 @@ set -uo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit 1
 export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
 
-DB_CONTAINER=hestia-database
+DB_CONTAINER="${MIGRATE_DB_CONTAINER:-hestia-database}"
+# Migrations run as this user, which only has rights on the targets table
+DB_USER=hestia_migrations
 NOTIFY_CONTAINER=hestia-scraper-maintenance
 if [[ -f .devenv ]]; then
     DB_CONTAINER+=-dev
@@ -23,9 +25,10 @@ asyncio.run(meta.BOT.send_message(text=sys.stdin.read()[:4000], chat_id=secrets.
 ' <<<"$1" >/dev/null || echo "Could not send Telegram message" >&2
 }
 
+# query <database user> <sql>
 query() {
     docker exec -e PGOPTIONS="-c lock_timeout=15s -c client_min_messages=warning" "$DB_CONTAINER" \
-        psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d hestia -c "$1" 2>&1
+        psql -X -q -At -v ON_ERROR_STOP=1 -U "$1" -d hestia -c "$2" 2>&1
 }
 
 fail() {
@@ -41,11 +44,20 @@ mkdir -p -m 700 "$BACKUP_DIR"
 exec 9>"$BACKUP_DIR/lock"
 flock 9
 
-output=$(query "CREATE TABLE IF NOT EXISTS hestia.migrations (
+# The user has no password, so it can only log in from inside the database container
+output=$(query postgres "CREATE TABLE IF NOT EXISTS hestia.migrations (
     name varchar PRIMARY KEY,
     applied_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
-)") || fail setup "$output"
-applied=$(query "SELECT name FROM hestia.migrations") || fail setup "$applied"
+);
+DO \$\$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$DB_USER') THEN
+        CREATE ROLE $DB_USER LOGIN;
+    END IF;
+END \$\$;
+GRANT USAGE ON SCHEMA hestia TO $DB_USER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON hestia.targets TO $DB_USER;
+GRANT INSERT ON hestia.migrations TO $DB_USER;") || fail setup "$output"
+applied=$(query postgres "SELECT name FROM hestia.migrations") || fail setup "$applied"
 
 backup=""
 while IFS= read -r path; do
@@ -75,7 +87,7 @@ while IFS= read -r path; do
 
     # psql -c runs everything in one transaction and does not interpret backslash commands.
     # Recording the name first makes a second run of the same file fail before it does anything.
-    output=$(query "INSERT INTO hestia.migrations (name) VALUES ('$name');
+    output=$(query "$DB_USER" "INSERT INTO hestia.migrations (name) VALUES ('$name');
 $sql") || fail "$file" "$output"
     notify "SQL migration $name applied."${output:+$'\n\n'"$output"}
 done <<<"$files"
