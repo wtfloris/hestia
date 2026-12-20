@@ -1,0 +1,20 @@
+{
+	"data": "ENC[AES256_GCM,data:9/Qe5uuW7fizqQBTWoaypUCeehNhXWGqMf0OlCkOgGkgPhrTyuQL0yZ2CvYUC/L2fxJ1FTywEbk/ORued9bTr0+alOvVjWvtGMFEIthUOUzqrYLw14r9j0b6HpPg37XLUDMxifxN58Y5/7dCvIiqm5eeXKpLmoqLCwdnBlmyPqVq6CYAdNtCcb5VmKnRrM0eX8lPitXNvzWB6iBGnFJg7pzaDSlQbKLsEzCTiTGyY55WoSU/lEce90WWoWW7/FntnpsVXyc29q6SHZozo2Cms6WYFrJtrYvNOPTxkFuszmRwXaYbw+kwQp4dVcM0qN7CqVcQoYYUSxovkHHT8K7mNr93JOcZeG5TKMWnbLI6fDbl2xgbjNiv2oaQ0h9rHA7Ub6t5IOAo225oLcex2uLQADihZMAfeuDAopVlEVv9zLy7GyI+v7kL05QDR3A6LvhoTemPzzv5TsmxDCpw4PuG1IbMF9RYqiYKVmWPduV+4RUORO2I9j152qIVPkQSN+Rct73tE6uTl9Ml54MG9BccT6zT1VVTIVGR5coepUBRej8cVQUG2j84wFe0tOHKab4mIRbdlxP/IBIdcN8YpDI6eGMe070qWD8L8b60GtC1nhjZKeES3CAmt/1vpnyvhjgdQfaxbENkzZoOZpxUPtDXPNO3P1ML7yeluVHFx4wofKPJpCKMNz/muBNJSSXUjV8GygtsflBRwdSXzB05sa2Opl/3ERcAUjIxz/WnyOj5b8itKfu2H5s3op0uoIL2u+rHsb3ekwCF+S7FFInFWUhWOcOtWKLjviq1t7ImB6j13LkM1DBoz3bkLtiqPKoI8zXJlIxHhxLlRTnmqn/w8jh4+TFd+zRHCdLsHiVPwAXHb3oVjm2uUdrdDTIB+1mXQk/PEFNyyROMGt3NMq4kPIKn4rzHYQFrlMDNNp4xgRJsz1oMM3wDmEbY9SuLkscSPZy0l+uCR4ae5HdrE6OQn+cZOCgaA69uFwL4O4qvFXSd6qZyqAYzqZOf/57xW/ZDEle0PnwkGp7atQ8depiypLcLPGERwB53sQQsPoo8E95C2efXujMAxAHwEWIc3Sby4iO5XA4/+5Ym5qy5IqFeOLsWaHcIl6mDpey8ulVlCC4FidMLQilKKxxB9euxnsbljUDKj/DJ75LzvwtF+Uf5w3i6h06PzxA5DYhN/nbCM7gofLc=,iv:NqJxVKWuN8NDAEY2sZwN3FrWazYhr5MvNj6+1aShj4o=,tag:KYY67Kq2bjeuBfTQadpBOQ==,type:str]",
+	"sops": {
+		"kms": null,
+		"gcp_kms": null,
+		"azure_kv": null,
+		"hc_vault": null,
+		"age": [
+			{
+				"recipient": "age1euw2jq4h4m88g377mj39fqpxzsg6hn8gyq72adgzrdgsy9jtj3yqrhdvk5",
+				"enc": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBialdiWWRxTWRYVGFSV01P\nNWJXMmdGYk03MHRWYkl5SkwvMFBrV0FwS0c0Cmk2d0UxL0xFeXVsSk83VDN1ckNr\nd2M2S3dIUllJZFVIakVPOGZXalVIQmcKLS0tIEZPZmtjYjR3SmV2SHBNdzRhblEx\nc3J3cWxKSnBoYzMrRWUvdEpCc2l4Sk0K9swhsiDBZwOjWetUNeB6DEem9T3Y69T6\n/cSI+G+zRH63V2nNUJWI7E0kBYvMcQOVkg6etEjw8f8DPOVOBD6cZA==\n-----END AGE ENCRYPTED FILE-----\n"
+			}
+		],
+		"lastmodified": "2026-12-20T11:02:20Z",
+		"mac": "ENC[AES256_GCM,data:QKWhm7y7EMhh01moNLJE0NEUeuY3ZIPX+PLhc9EZTAfaEPfPzJil8CuypA/IGvxlI8t1Z6RIGPQJ96eUvcJNQcgWqlCBf/EKL2vK6CKIqGYJouzULBdyrO6a1hlHQCrPNf8JT5oIw3acHH0elnDJ0bjiHPpv2WVOF/izLSHR4+M=,iv:JbX4xqyh+hlosE56VLQzP8WX0Jftc/e8+rKBNyfahMc=,tag:iUg+fr2W5HniGFUh0HfgWg==,type:str]",
+		"pgp": null,
+		"unencrypted_suffix": "_unencrypted",
+		"version": "3.9.4"
+	}
+}
