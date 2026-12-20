@@ -1026,6 +1026,9 @@ class HomeResults:
             home.city = city_tag.get_text(" ", strip=True)
             home.url = parse.urljoin("https://hurenbijwooove.nl", str(res["href"]))
             home.price = int(price_digits)
+            sqm = re.search(r"Woonoppervlak:\s*(\d+)", res.get_text(" ", strip=True))
+            if sqm and 0 < int(sqm.group(1)) < 2000:
+                home.sqm = int(sqm.group(1))
             self.homes.append(home)
 
     def parse_ikwilhuren(self, r: requests.models.Response):
