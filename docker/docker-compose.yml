@@ -439,6 +439,11 @@ services:
   hestia-web:
     container_name: hestia-web
     image: wtfloris/hestia-web:latest
+    logging:
+      driver: json-file
+      options:
+        max-size: 100m
+        max-file: "2"
     networks:
       - hestia-network
     ports:
