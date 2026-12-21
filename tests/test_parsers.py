@@ -1900,41 +1900,50 @@ class TestParseMaxxhuren:
 
 
 class TestParseYourhouse:
-    def _card(self, status, heading, price, ppm="", kind="huur", city_slug="utrecht", slug="koekoekstraat/35-e"):
-        ppm_html = f'<span class="obj_pricepersquaremeter">{ppm}</span>' if ppm else ""
+    def _card(self, status, heading, price, sqm="", kind="huur", city_slug="utrecht", slug="koekoekstraat/35-e"):
+        sqm_html = f'<span class="object_label object_sqfeet"><i class="fa fa-arrows-alt"></i><span><span title="Woonoppervlakte">{sqm}</span></span></span>' if sqm else ""
         return f"""
-        <article class="object clearfix">
-            <a class="sys-property-link" href="/woningaanbod/{kind}/{city_slug}/{slug}?take=12">
-                <span class="object_status">{status}</span>
-            </a>
-            <div class="object_address">
-                <a class="sys-property-link object_header" href="/woningaanbod/{kind}/{city_slug}/{slug}?take=12">
-                    <h2>{heading}</h2>
-                </a>
-            </div>
-            <div class="object_data">
-                <span class="obj_price">{price}</span>
-                {ppm_html}
+        <article class="col-xs-12 col-md-6 objectcontainer">
+            <div class="object thumbnail">
+                <div class="sys-image-container img-container">
+                    <a class="sys-property-link" href="/woningaanbod/{kind}/{city_slug}/{slug}?take=50" title="{heading}"></a>
+                </div>
+                <span class="object_status"><span>{status}</span></span>
+                <div class="datacontainer">
+                    <a href="/woningaanbod/{kind}/{city_slug}/{slug}?take=50">
+                        <div class="object_data">
+                            <div class="obj_address_container"><h3 class="obj_address">{heading}</h3></div>
+                            <span class="obj_type_price"><span class="obj_price">{price}</span></span>
+                            <div class="object_data_labels">{sqm_html}</div>
+                        </div>
+                    </a>
+                </div>
             </div>
         </article>
         """
 
     def test_basic_parsing(self, mock_response):
-        r = mock_response(self._card("Nieuw in verhuur", "Te huur: Koekoekstraat 35E, 3514CT Utrecht", "€ 946,- /mnd", ppm="€ 47,30/m2/mnd"))
+        r = mock_response(self._card("Nieuw in verhuur", "Te huur: Koekoekstraat 35E, 3514CT Utrecht", "€ 946,- /mnd", sqm="20 m²"))
         results = HomeResults("yourhouse", r)
         assert len(results.homes) == 1
         assert results[0].agency == "yourhouse"
         assert results[0].address == "Koekoekstraat 35E"
         assert results[0].city == "Utrecht"
         assert results[0].price == 946
-        assert results[0].sqm == 20  # derived from price / price-per-m²
+        assert results[0].sqm == 20
         assert results[0].url == "https://your-house.nl/woningaanbod/huur/utrecht/koekoekstraat/35-e"
 
-    def test_sqm_absent_when_no_price_per_sqm(self, mock_response):
+    def test_sqm_absent(self, mock_response):
         r = mock_response(self._card("Nieuw in verhuur", "Te huur: Koekoekstraat 35E, 3514CT Utrecht", "€ 946,- /mnd"))
         results = HomeResults("yourhouse", r)
         assert len(results.homes) == 1
         assert results[0].sqm == -1
+
+    def test_price_with_cents(self, mock_response):
+        r = mock_response(self._card("Nieuw in verhuur", "Te huur: C. van Maasdijkstraat 78-3, 3555VP Utrecht", "€ 727,34 /mnd"))
+        results = HomeResults("yourhouse", r)
+        assert len(results.homes) == 1
+        assert results[0].price == 727
 
     def test_parses_thousands_separator(self, mock_response):
         r = mock_response(self._card("Nieuw in verhuur", "Te huur: Albatrosstraat 32, 3582EX Utrecht", "€ 2.095,- /mnd"))

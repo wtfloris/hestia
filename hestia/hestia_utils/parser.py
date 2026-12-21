@@ -1822,9 +1822,9 @@ class HomeResults:
     def parse_yourhouse(self, r: requests.models.Response):
         soup = BeautifulSoup(r.content, "html.parser")
 
-        for res in soup.select("article.object"):
+        for res in soup.select("article.objectcontainer"):
             link = res.select_one("a.sys-property-link[href]")
-            heading = res.select_one("h2")
+            heading = res.select_one(".obj_address")
             if not link or not heading:
                 continue
 
@@ -1870,17 +1870,11 @@ class HomeResults:
             home.url = parse.urljoin("https://your-house.nl", href.split("?")[0])
             home.price = int(price)
 
-            # The card has no floor area, but it lists the price per m², so the
-            # surface area can be recovered as price / price-per-m².
-            ppm_tag = res.select_one(".obj_pricepersquaremeter")
-            if ppm_tag:
-                ppm_match = re.search(r"(\d+(?:,\d+)?)", ppm_tag.get_text(" ", strip=True))
-                if ppm_match:
-                    ppm = float(ppm_match.group(1).replace(",", "."))
-                    if ppm > 0:
-                        sqm = round(home.price / ppm)
-                        if 0 < sqm < 2000:
-                            home.sqm = sqm
+            sqm_tag = res.select_one(".object_sqfeet")
+            if sqm_tag:
+                sqm_match = re.search(r"(\d[\d\.]*)\s*m²", sqm_tag.get_text(" ", strip=True))
+                if sqm_match:
+                    home.sqm = int(sqm_match.group(1).replace(".", ""))
 
             self.homes.append(home)
 
