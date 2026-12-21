@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find scrapers that are or may be broken, from hestia.log. Prints JSON; exits 1 if there are any.
 
-Broken: "down" (every run in 24h failed), "stopped" (no runs) and "no_success" (best_effort only, see below).
+Broken: "down" (every run in 24h failed), "stopped" (no runs, unless it did not run at this time yesterday either) and "no_success" (best_effort only, see below).
 Maybe broken, or just a quiet site: "empty" (0 homes in every run in 24h) and "stale" (no new homes for days).
 A scraper that still works some of the time is not reported.
 
@@ -30,6 +30,7 @@ STATUS = re.compile(r"status code.*?: (\d{3})")
 MIN_RUNS = 12           # too few runs to judge (about an hour)
 DAYS_WITHOUT_NEW = 7
 STOPPED_AFTER = timedelta(hours=2)
+PAUSE_MARGIN = timedelta(minutes=30)
 LOG_STALE_AFTER = timedelta(minutes=30)
 
 
@@ -90,6 +91,20 @@ def read_runs(lines) -> tuple[dict[str, list[Run]], dict[str, datetime], datetim
     return runs, disabled, newest
 
 
+def scheduled_pause(runs: list[Run], now: datetime) -> bool:
+    """Whether the scraper did not run at this time of day yesterday either, like one that only runs in daytime.
+
+    Runs shortly after the time of the last run are allowed, as the start times vary a bit. After a day
+    without runs it is stopped anyway.
+    """
+    last_run = runs[-1].time
+    if now - last_run >= timedelta(days=1):
+        return False
+    start, end = last_run - timedelta(days=1) + PAUSE_MARGIN, now - timedelta(days=1)
+    had_history = runs[0].time <= start
+    return had_history and not any(start < run.time <= end for run in runs)
+
+
 def check_agency(runs: list[Run], config: dict, now: datetime, disabled_at: datetime | None) -> dict | None:
     last_run = runs[-1].time
     if disabled_at and disabled_at > last_run:
@@ -106,7 +121,7 @@ def check_agency(runs: list[Run], config: dict, now: datetime, disabled_at: date
     days_without_new = len({run.time.date() for run in counted if last_new is None or run.time > last_new})
     problem = None
 
-    if now - last_run > STOPPED_AFTER:
+    if now - last_run > STOPPED_AFTER and not scheduled_pause(runs, now):
         problem = "stopped"
     elif config.get("mode") == "best_effort":
         # Count days with runs, so time during which the target was disabled does not count

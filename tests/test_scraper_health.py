@@ -115,3 +115,44 @@ def test_skipped_runs_do_not_count():
 def test_stale_log_is_reported_instead_of_every_scraper():
     report = check(log("a", 48, lambda i: parsed("a", 5), start=3), {}, NOW)
     assert report["log_stale"] and report["issues"] == {}
+
+
+
+def daytime(agency, days, result=lambda: parsed("x", 5)):
+    """Runs every 10 minutes from 06:00 until 22:50 on each of `days` (dates of June 2026)."""
+    lines = []
+    for day in days:
+        for i in range(17 * 6):
+            time = (datetime(2026, 6, day, 6, 0) + timedelta(minutes=10 * i)).strftime("%Y-%m-%d %H:%M:%S")
+            level, message = result()
+            lines.append(f"{time},000 {level} [{agency}]: {message.replace('[x ', f'[{agency} ')}")
+            lines.append(f"{time},500 [INFO] [{agency}]: Scrape took 1.00 seconds")
+    return lines
+
+
+def at(lines, now):
+    """Issues at `now`, with another scraper that runs all the time so the log is not stale."""
+    other = []
+    for i in range(1, 3 * 24 * 6 + 1):
+        time = (now - timedelta(minutes=10 * i)).strftime("%Y-%m-%d %H:%M:%S")
+        other += [f"{time},000 [INFO] [b]: [b (8)] Parsed 5 homes, 0 new", f"{time},500 [INFO] [b]: Scrape took 1.00 seconds"]
+    return check(sorted(lines + other), {}, now)["issues"]
+
+
+def test_daytime_schedule_is_not_stopped_at_night():
+    assert at(daytime("a", [18, 19]), datetime(2026, 6, 20, 3, 0)) == {}
+
+
+def test_stopped_when_it_ran_at_this_time_yesterday():
+    always = log("a", 48, lambda i: parsed("a", 5))   # until NOW, 2026-06-20 12:00
+    stopped_at_23 = [line for line in always if line < "2026-06-19 23"]
+    assert at(stopped_at_23, datetime(2026, 6, 20, 3, 0))["a"]["problem"] == "stopped"
+
+
+def test_daytime_schedule_is_stopped_after_a_day_without_runs():
+    assert at(daytime("a", [17, 18]), datetime(2026, 6, 20, 3, 0))["a"]["problem"] == "stopped"
+
+
+def test_daytime_schedule_is_still_checked_at_night():
+    failing = daytime("a", [18, 19], lambda: ("[ERROR]", "[x (7)] ConnectionError('Got a non-OK status code: 403')"))
+    assert at(failing, datetime(2026, 6, 20, 3, 0))["a"]["problem"] == "down"
