@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
-from datetime import datetime
+from datetime import datetime, timedelta
+from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TimedOut
 
 from hestia_utils.parser import Home
 
@@ -449,3 +450,109 @@ class TestBroadcast:
         mock_db.clear_apns_token.assert_called_once_with(3)
         assert SCRAPER_METRICS["apns:success"] == 0
         assert SCRAPER_METRICS["apns:failure"] == 1
+
+
+class TestSendTelegramMessage:
+    @pytest.fixture(autouse=True)
+    def setup_mocks(self):
+        with patch("scraper.meta") as mock_meta, patch("scraper.sleep") as mock_sleep, \
+                patch("scraper._last_telegram_send", float("-inf")):
+            self.send = mock_meta.BOT.send_message = AsyncMock()
+            self.sleep = mock_sleep
+            yield
+
+    def waits(self):
+        """The waits before a retry, without the short ones between messages."""
+        return [call.args[0] for call in self.sleep.call_args_list if call.args[0] > 1]
+
+    @pytest.mark.asyncio
+    async def test_sends_once_on_success(self):
+        from scraper import _send_telegram_message
+
+        await _send_telegram_message("111", "hi", disable_web_page_preview=True)
+
+        self.send.assert_awaited_once_with(
+            text="hi", chat_id="111", parse_mode="MarkdownV2", read_timeout=20, disable_web_page_preview=True
+        )
+        assert self.waits() == []
+
+    @pytest.mark.asyncio
+    async def test_waits_between_messages(self):
+        from scraper import _send_telegram_message
+
+        with patch("scraper.monotonic", side_effect=[100.0, 100.0, 100.01, 100.04, 105.0, 105.0]):
+            for _ in range(3):
+                await _send_telegram_message("111", "hi")
+
+        waits = [call.args[0] for call in self.sleep.call_args_list]
+        assert waits == pytest.approx([0, 0.03, 0])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("retry_after", [5, timedelta(seconds=5)])
+    async def test_rate_limit_waits_and_retries(self, retry_after):
+        from scraper import _send_telegram_message
+
+        error = RetryAfter(5)
+        with patch.object(RetryAfter, "retry_after", retry_after, create=True):
+            self.send.side_effect = [error, None]
+            await _send_telegram_message("111", "hi")
+
+        assert self.send.await_count == 2
+        assert len(self.waits()) == 1
+        assert 6 <= self.waits()[0] <= 7
+
+    @pytest.mark.asyncio
+    async def test_rate_limit_gives_up_after_five_retries(self):
+        from scraper import _send_telegram_message
+
+        self.send.side_effect = RetryAfter(5)
+        with pytest.raises(RetryAfter):
+            await _send_telegram_message("111", "hi")
+
+        assert self.send.await_count == 6
+
+    @pytest.mark.asyncio
+    async def test_bad_gateway_retries_twice(self):
+        from scraper import _send_telegram_message
+
+        self.send.side_effect = NetworkError("Bad Gateway")
+        with pytest.raises(NetworkError):
+            await _send_telegram_message("111", "hi")
+
+        assert self.send.await_count == 3
+        assert self.waits() == [2, 5]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error", [
+        TimedOut(),
+        NetworkError("httpx.ReadError: "),
+        BadRequest("Chat not found"),
+        Forbidden("Forbidden: bot was blocked by the user"),
+    ])
+    async def test_other_errors_are_not_retried(self, error):
+        from scraper import _send_telegram_message
+
+        self.send.side_effect = error
+        with pytest.raises(type(error)):
+            await _send_telegram_message("111", "hi")
+
+        assert self.send.await_count == 1
+
+    @pytest.mark.asyncio
+    @patch("scraper.db")
+    async def test_broadcast_continues_with_next_user(self, mock_db):
+        from scraper import broadcast
+
+        sub = {"telegram_enabled": True, "apns_token": None, "filter_min_price": 0, "filter_max_price": 9999,
+               "filter_cities": ["amsterdam"], "filter_agencies": ["rebo"], "filter_min_sqm": 0}
+        mock_db.get_dev_mode.return_value = False
+        mock_db.fetch_all.return_value = [{**sub, "telegram_id": str(i)} for i in (111, 222, 333)]
+        self.send.side_effect = [RetryAfter(5), None, TimedOut(), None]
+
+        with patch("scraper._get_agency_pretty_name", return_value="Rebo"), \
+                patch("scraper.meta.escape_markdownv2", side_effect=lambda text: text), \
+                patch("scraper.meta.escape_markdownv2_url", side_effect=lambda url: url):
+            await broadcast([Home(address="Straat 1", city="Amsterdam", url="http://a.com", agency="rebo", price=1200)])
+
+        assert [call.kwargs["chat_id"] for call in self.send.await_args_list] == ["111", "111", "222", "333"]
+        mock_db.disable_user.assert_not_called()
