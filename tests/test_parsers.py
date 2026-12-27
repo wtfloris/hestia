@@ -1711,6 +1711,39 @@ class TestParseLivresidential:
         assert len(results.homes) == 1
         assert results[0].address == "Spoorsingel 70 A"
         assert results[0].sqm == -1
+
+    def test_reads_homes_that_are_only_in_the_full_list(self, mock_response):
+        base = "https://livresidential.nl/huurwoningen"
+        card = self._card(
+            "/huurwoningen/rotterdam/rotterdam/spoorsingel-70-a-3033gp-rotterdam",
+            "Spoorsingel 70 A 3033GP Rotterdam", "3033GP Rotterdam",
+            "€ 1.295 per maand (excl.)", sqm=86)
+        full_list = f'''
+        <details><summary>Bekijk alle beschikbare woningen (4)</summary>
+            <h2>Rotterdam</h2>
+            <ul>
+                <li><a href="{base}/rotterdam/rotterdam/1e-kiefhoekstraat-4-a1-3073kt-rotterdam">1e Kiefhoekstraat 4 A1 3073KT Rotterdam</a>
+                    <span> · 2 kamers   · 44 m2   · € 901 </span></li>
+                <li><a href="{base}/rotterdam/rotterdam/spoorsingel-70-a-3033gp-rotterdam">Spoorsingel 70 A 3033GP Rotterdam</a>
+                    <span> · 3 kamers   · 86 m2   · € 1.295 </span></li>
+            </ul>
+            <h2>Utrecht</h2>
+            <ul>
+                <li><a href="{base}/utrecht/utrecht/moreelsehoek-162">Moreelsehoek 162</a>
+                    <span> · 1 kamers   · 48 m2   · € 1.350 </span></li>
+                <li><a href="{base}/utrecht/utrecht/venneperweg">Venneperweg</a>
+                    <span> · 1 kamers   · € 825 </span></li>
+            </ul>
+        </details>'''
+        results = HomeResults("livresidential", mock_response(self._page([card]) + full_list))
+        assert [(h.address, h.city, h.price, h.sqm) for h in results.homes] == [
+            ("Spoorsingel 70 A", "Rotterdam", 1295, 86),
+            ("1e Kiefhoekstraat 4 A1", "Rotterdam", 901, 44),
+            ("Moreelsehoek 162", "Utrecht", 1350, 48),
+        ]
+        assert results[1].url == f"{base}/rotterdam/rotterdam/1e-kiefhoekstraat-4-a1-3073kt-rotterdam"
+
+
 class TestParseHuurportaal:
     def _page(self, items):
         ld = {

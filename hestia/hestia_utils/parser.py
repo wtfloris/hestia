@@ -1530,19 +1530,22 @@ class HomeResults:
 
     def parse_livresidential(self, r: requests.models.Response):
         # Listings are server-rendered; only available homes appear on the
-        # overview page, so there is no rented status to filter out.
+        # overview page, so there is no rented status to filter out. The page has
+        # cards for the first 20 homes only, followed by a plain list of all homes
+        # ("Bekijk alle beschikbare woningen"), grouped by city.
         soup = BeautifulSoup(r.content, "html.parser")
 
         seen: set[tuple[str, str]] = set()
         for card in soup.find_all("a", href=re.compile(r"/huurwoningen/[^/]+/[^/]+/[^/]+$")):
             url = card.get("href")
             address_tag = card.find("h3")
-            if not url or not address_tag:
+            list_item = card.find_parent("li") if not address_tag else None
+            if not url or not (address_tag or list_item):
                 continue
 
-            # The <h3> reads "<street> <number> <postcode> <city>"; drop the
+            # The address reads "<street> <number> <postcode> <city>"; drop the
             # postcode and everything after it to keep just street + number.
-            full_address = " ".join(address_tag.get_text(" ", strip=True).split())
+            full_address = " ".join((address_tag or card).get_text(" ", strip=True).split())
             address = re.sub(r"\s*\d{4}\s?[A-Z]{2}\b.*$", "", full_address).strip()
             if not address or not re.search(r"\d", address):
                 continue
@@ -1554,14 +1557,16 @@ class HomeResults:
                 if m:
                     city = m.group(1).strip()
                     break
+            # In the list, the city is the heading above the group.
+            if list_item and (heading := card.find_previous("h2")):
+                city = heading.get_text(" ", strip=True)
 
+            # Card: "€ 1.358 per maand (excl.)", list: "· 2 kamers · 44 m2 · € 901"
+            details = (list_item or card).get_text(" ", strip=True)
             price = None
-            for p in card.find_all("p"):
-                if "€" in p.get_text():
-                    m = re.search(r"(\d[\d.]*)", p.get_text())
-                    if m:
-                        price = int(m.group(1).replace(".", ""))
-                    break
+            m = re.search(r"€\s*(\d[\d.]*)", details)
+            if m:
+                price = int(m.group(1).replace(".", ""))
             if not city or price is None:
                 continue
 
@@ -1571,7 +1576,7 @@ class HomeResults:
             home.url = parse.urljoin("https://livresidential.nl", str(url))
             home.price = price
 
-            m = re.search(r"(\d{1,4})\s*m2", card.get_text())
+            m = re.search(r"(\d{1,4})\s*m2", details)
             if m:
                 sqm = int(m.group(1))
                 if 0 < sqm < 2000:
