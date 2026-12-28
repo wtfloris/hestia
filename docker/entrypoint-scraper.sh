@@ -1,5 +1,10 @@
 #!/bin/sh
-DELAY=$(shuf -i 0-300 -n 1)
+# Spread the scrapers over the 5 minutes between runs. The maintenance container (no target)
+# must start on time, because its scheduled messages are only sent in the first minutes of the hour.
+DELAY=0
+if [ -n "$HESTIA_TARGET" ]; then
+    DELAY=$(shuf -i 0-300 -n 1)
+fi
 SCHEDULE="${HESTIA_CRON_SCHEDULE:-*/5 * * * *}"
 echo "[$(date -u '+%Y-%m-%d %H:%M:%S UTC')] agency=${HESTIA_TARGET:-maintenance} delay=${DELAY}s schedule='${SCHEDULE}'"
 printenv | sed 's/=\(.*\)/="\1"/' > /etc/environment
